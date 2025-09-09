@@ -1,102 +1,201 @@
+"use client";
+
+import { useState, useEffect, useCallback, useRef } from "react";
+import PostCard from "@/components/PostCard";
+import GalleryGrid from "@/components/GalleryGrid";
+import { stories } from "@/data/stories";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 
-export default function Home() {
-  return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+interface ImageType {
+  src: string;
+  alt: string;
+}
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
+const heroImages = [
+  "https://res.cloudinary.com/dteinsqz7/image/upload/v1757363466/IMG20250603140816_wfiwtc.jpg",
+  "https://res.cloudinary.com/dteinsqz7/image/upload/v1757363406/IMG20250603184640_ju6b6c.jpg",
+  "https://res.cloudinary.com/dteinsqz7/image/upload/v1757363383/IMG20250604061943_i9u0lz.jpg",
+  "https://res.cloudinary.com/dteinsqz7/image/upload/v1757363313/IMG20250604071723_BURST006_49001742_cfmfpw.jpg",
+  "https://res.cloudinary.com/dteinsqz7/image/upload/v1757363439/IMG20250603171524_vha7rr.jpg",
+];
+
+export default function LandingPage() {
+  const router = useRouter();
+
+  // --- Stories state ---
+  const [visibleCount, setVisibleCount] = useState(6);
+  const visibleStories = stories.slice(0, visibleCount);
+  const handleLoadMoreStories = () => setVisibleCount((prev) => prev + 6);
+
+  // --- Gallery state ---
+  const [images, setImages] = useState<ImageType[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const loaderRef = useRef<HTMLDivElement | null>(null);
+
+  // --- Hero slider ---
+  const [currentIndex, setCurrentIndex] = useState(0);
+  useEffect(() => {
+    const interval = setInterval(
+      () => setCurrentIndex((prev) => (prev + 1) % heroImages.length),
+      5000
+    );
+    return () => clearInterval(interval);
+  }, []);
+
+  // --- Fetch images ---
+  const fetchImages = useCallback(async () => {
+    if (loading || !hasMore || images.length >= 15) return; // Limit to 15
+    setLoading(true);
+    try {
+      const url = new URL("/api/gallery", window.location.origin);
+      if (nextCursor) url.searchParams.set("nextCursor", nextCursor);
+
+      const res = await fetch(url.toString());
+      const data = await res.json();
+
+      if (res.ok) {
+        const combinedImages = [...images, ...data.images].slice(0, 15);
+        setImages(combinedImages);
+        setNextCursor(data.nextCursor);
+        if (!data.nextCursor || combinedImages.length >= 15) setHasMore(false);
+      } else {
+        console.error("Failed to fetch images:", data.error);
+        setHasMore(false);
+      }
+    } catch (err) {
+      console.error("Error loading images:", err);
+      setHasMore(false);
+    } finally {
+      setLoading(false);
+    }
+  }, [nextCursor, loading, hasMore, images]);
+
+  useEffect(() => {
+    fetchImages();
+  }, [fetchImages]);
+
+  // --- Infinite scroll for gallery ---
+  useEffect(() => {
+    const target = loaderRef.current;
+    if (!target) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) fetchImages();
+      },
+      { threshold: 1 }
+    );
+
+    observer.observe(target);
+    return () => observer.unobserve(target);
+  }, [fetchImages]);
+
+  return (
+    <div className="bg-transparent">
+      {/* Hero Section */}
+      <section className="relative h-[500px]">
+        <Image
+          src={heroImages[currentIndex]}
+          alt="Travel Hero"
+          fill
+          priority
+          className="object-cover brightness-75 transition-opacity duration-1000"
+        />
+        <div className="absolute inset-0 flex flex-col justify-center items-center text-center text-white px-4">
+          <h1 className="text-5xl md:text-6xl font-bold mb-4">
+            🌍 Explore the World
+          </h1>
+          <p className="text-lg md:text-xl max-w-2xl">
+            Join me on my adventures across countries, cultures, and cuisines.
+          </p>
+        </div>
+      </section>
+
+      {/* Stories Section */}
+      <section className="max-w-6xl mx-auto px-6 py-16">
+        <h2 className="text-3xl font-bold mb-8">📖 Latest Stories</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {visibleStories.map((story) => (
+            <PostCard
+              key={story.slug}
+              title={story.title}
+              coverImage={story.coverImage}
+              slug={story.slug}
             />
-            Deploy now
+          ))}
+        </div>
+        {visibleCount < stories.length && (
+          <div className="flex justify-center mt-8">
+            <button
+              onClick={handleLoadMoreStories}
+              className="px-6 py-2 bg-blue-600 text-white rounded hover:bg-blue-500 transition"
+            >
+              Load More
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* Gallery Section */}
+      <section className="py-16">
+        <div className="max-w-6xl mx-auto px-6">
+          <h2 className="text-3xl font-bold mb-8">📷 Travel Gallery</h2>
+          <GalleryGrid images={images} />
+          {loading && (
+            <p className="text-center py-4 text-gray-500">Loading...</p>
+          )}
+          <div ref={loaderRef} className="h-1"></div>
+
+          {!hasMore && images.length >= 15 && (
+            <div className="flex justify-center mt-6">
+              <button
+                onClick={() => router.push("/gallery")}
+                className="px-6 py-2 bg-green-600 text-white rounded hover:bg-green-500 transition"
+              >
+                View Full Gallery
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Newsletter Section */}
+      <section className="bg-gradient-to-br from-gray-900 via-gray-800 to-gray-700 text-white h-[50vh] flex flex-col justify-center items-center px-6">
+        <h2 className="text-3xl md:text-4xl font-bold mb-6 text-yellow-300">
+          ✈️ Subscribe to Our Newsletter
+        </h2>
+        <form className="flex flex-col md:flex-row gap-4 w-full max-w-md bg-gray-900/70 p-4 rounded-lg shadow-lg backdrop-blur-md">
+          <input
+            type="email"
+            placeholder="Your email"
+            className="px-4 py-2 rounded-lg text-gray-900 flex-1 focus:outline-none focus:ring-2 focus:ring-yellow-300 transition"
+          />
+          <button className="px-6 py-2 bg-yellow-400 text-gray-900 font-semibold rounded-lg hover:bg-yellow-300 transition">
+            Subscribe
+          </button>
+        </form>
+        <div className="flex gap-6 mt-6 text-gray-300">
+          <a href="#" className="hover:text-yellow-300 transition">
+            Instagram
           </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
+          <a href="#" className="hover:text-yellow-300 transition">
+            Twitter
+          </a>
+          <a href="#" className="hover:text-yellow-300 transition">
+            Facebook
+          </a>
+          <a href="#" className="hover:text-yellow-300 transition">
+            YouTube
           </a>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
+      </section>
+
+      {/* Footer */}
+      <footer className="bg-gray-900 text-gray-300 text-center py-6 mt-10 border-t border-gray-700">
+        <p>© 2025 My Travel Blog · Built with ❤️ using Tech</p>
       </footer>
     </div>
   );

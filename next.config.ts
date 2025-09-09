@@ -1,7 +1,12 @@
-import type { NextConfig } from "next";
-
-const nextConfig: NextConfig = {
-  /* config options here */
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  images: {
+    domains: [
+      'picsum.photos',           // For placeholder images
+      'res.cloudinary.com',      // For your Cloudinary uploads
+     "static.vecteezy.com", // add all external hosts here// add more hosts if needed
+    ],
+  },
 };
 
-export default nextConfig;
+module.exports = nextConfig;
